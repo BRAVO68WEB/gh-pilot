@@ -1,8 +1,13 @@
+import type { CommandActor } from '@pilot/plugin-sdk'
 import type { GitHubInstallationClient } from '../github/installation-client'
-import type { CommandResult } from '@pilot/plugin-sdk'
+import { GitHubApiError } from '../client'
+import { createLogger } from '../logger'
 import { parseBotCommand, type ParsedBotCommand } from './parser'
 import { CommandRegistry } from './registry'
 import { createBuiltinCommands } from './builtin-handlers'
+import { authorizeBotCommand, shouldLookupRepoPermission } from './access'
+
+const log = createLogger('commands')
 
 export interface BotCommandContext {
     appSlug: string
@@ -14,12 +19,20 @@ export interface BotCommandContext {
     commentBody: string | null | undefined
     installationId: number
     triggeredBy?: string
+    /** `comment.user.login` from the signed webhook */
+    commentUserLogin?: string
+    /** `sender.type` from the signed webhook */
+    senderType?: string
+    /** `comment.author_association` from the signed webhook */
+    authorAssociation?: string
 }
 
 export interface BotCommandResult {
     command: string
     message: string
     acted: boolean
+    /** Recognized command that was refused. Callers must not post `message`. */
+    denied?: boolean
 }
 
 /** Create a CommandRegistry with all built-in commands registered */
@@ -79,6 +92,25 @@ export async function executeBotCommand(
     const parsed = parseBotCommand(context.commentBody, context.appSlug)
     if (!parsed) return null
 
+    const actor = await resolveCommandActor(gh, context)
+    const decision = authorizeBotCommand(actor)
+    if (!decision.allowed) {
+        log.warn('Denied bot command', {
+            command: parsed.command,
+            login: actor.login ?? '',
+            authorAssociation: actor.authorAssociation ?? '',
+            repoPermission: actor.repoPermission ?? '',
+            repo: `${context.owner}/${context.repo}`,
+            reason: decision.reason,
+        })
+        return {
+            command: parsed.command,
+            message: decision.reason,
+            acted: false,
+            denied: true,
+        }
+    }
+
     // Use provided registry or create a default one with builtins
     const cmdRegistry = registry ?? createCommandRegistry(gh)
 
@@ -96,7 +128,8 @@ export async function executeBotCommand(
         isPullRequest: context.isPullRequest,
         commentBody: context.commentBody ?? '',
         installationId: context.installationId,
-        triggeredBy: context.triggeredBy ?? 'unknown',
+        triggeredBy: actor.login ?? '',
+        actor,
     })
 
     if (!result) return null
@@ -105,6 +138,46 @@ export async function executeBotCommand(
         command: parsed.command,
         message: result.message,
         acted: result.acted,
+        denied: result.denied,
+    }
+}
+
+/**
+ * Members and owners are recognized from the webhook association.
+ * Maintainers who are not org members are recognized from the repository role.
+ * A failed lookup denies the command.
+ */
+async function resolveCommandActor(
+    gh: GitHubInstallationClient,
+    context: BotCommandContext
+): Promise<CommandActor> {
+    const actor: CommandActor = {
+        login: context.triggeredBy,
+        commentUserLogin: context.commentUserLogin,
+        senderType: context.senderType,
+        authorAssociation: context.authorAssociation,
+    }
+    if (!shouldLookupRepoPermission(actor)) return actor
+
+    try {
+        const permission = await gh.getCollaboratorPermission(
+            context.owner,
+            context.repo,
+            (actor.login ?? '').trim()
+        )
+        return {
+            ...actor,
+            repoPermission: permission.permission,
+            repoRoleName: permission.roleName ?? undefined,
+        }
+    } catch (error) {
+        log.warn('Repository permission lookup failed; denying command', {
+            owner: context.owner,
+            repo: context.repo,
+            login: actor.login ?? '',
+            status: error instanceof GitHubApiError ? error.status : undefined,
+        })
+        return actor
     }
 }
 

@@ -32,6 +32,25 @@ export type CommandHandler = (
   ctx: CommandContext
 ) => Promise<CommandResult> | CommandResult
 
+/**
+ * Person who asked the bot to run a command.
+ * Populated from the signed GitHub webhook, never from the comment text.
+ */
+export interface CommandActor {
+  /** `sender.login` */
+  login?: string
+  /** `comment.user.login`, when GitHub included it */
+  commentUserLogin?: string
+  /** `sender.type`, for example `User` or `Bot` */
+  senderType?: string
+  /** `comment.author_association` */
+  authorAssociation?: string
+  /** `permission` from the collaborator permission API */
+  repoPermission?: string
+  /** `role_name` from the collaborator permission API */
+  repoRoleName?: string
+}
+
 /** Context provided to command handlers */
 export interface CommandContext {
   /** GitHub client */
@@ -66,6 +85,9 @@ export interface CommandContext {
 
   /** User who triggered the command */
   triggeredBy: string
+
+  /** Signed-webhook identity used to authorize the command */
+  actor?: CommandActor
 }
 
 /** Result returned by command handlers */
@@ -75,6 +97,9 @@ export interface CommandResult {
 
   /** Whether the bot performed an action (vs. just responded) */
   acted: boolean
+
+  /** The command was recognized but the commenter is not allowed to run it */
+  denied?: boolean
 
   /** Optional structured data for logging */
   data?: Record<string, unknown>

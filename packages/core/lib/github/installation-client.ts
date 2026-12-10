@@ -50,6 +50,22 @@ export class GitHubInstallationClient {
         return this.request<T>('GET', path)
     }
 
+    /** Repository role for a user. Throws when GitHub rejects the lookup. */
+    async getCollaboratorPermission(
+        owner: string,
+        repo: string,
+        username: string
+    ): Promise<{ permission: string; roleName: string | null }> {
+        const result = await this.request<{ permission?: string; role_name?: string }>(
+            'GET',
+            `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${encodeURIComponent(username)}/permission`
+        )
+        return {
+            permission: result.permission ?? '',
+            roleName: result.role_name ?? null,
+        }
+    }
+
     async closeIssueOrPull(url: string): Promise<unknown> {
         return this.request('PATCH', url, { state: 'closed' })
     }

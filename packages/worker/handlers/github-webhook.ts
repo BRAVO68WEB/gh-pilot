@@ -1,4 +1,5 @@
 import {
+    commandActorFromIssueComment,
     ConfigStore,
     executeBotCommand,
     GitHubAppClient,
@@ -28,7 +29,7 @@ interface BaseWebhookPayload {
         full_name: string
         html_url?: string
     }
-    sender?: { login: string }
+    sender?: { login: string; type?: string }
 }
 
 interface InstallationPayload extends BaseWebhookPayload {
@@ -69,7 +70,12 @@ interface InstallationRepositoriesPayload extends BaseWebhookPayload {
 
 interface IssueCommentPayload extends BaseWebhookPayload {
     action: string
-    comment: { body?: string | null; html_url?: string }
+    comment: {
+        body?: string | null
+        html_url?: string
+        author_association?: string
+        user?: { login?: string; type?: string }
+    }
     issue: IssueLike
 }
 
@@ -377,6 +383,7 @@ export class GitHubWebhookHandler {
 
         this.store.saveWorkItem(issueToWorkItem(payload.issue, payload, owner, repo, 'mentioned'))
 
+        const actor = commandActorFromIssueComment(payload)
         const result = await executeBotCommand(gh, {
             appSlug: this.config.appSlug,
             owner,
@@ -386,14 +393,17 @@ export class GitHubWebhookHandler {
             isPullRequest,
             commentBody: payload.comment.body,
             installationId: payload.installation.id,
-            triggeredBy: payload.sender?.login,
+            triggeredBy: actor.login,
+            commentUserLogin: actor.commentUserLogin,
+            senderType: actor.senderType,
+            authorAssociation: actor.authorAssociation,
         })
 
-        if (result) {
+        if (result && !result.denied) {
             await gh.comment(owner, repo, payload.issue.number, result.message)
         }
 
-        return result?.command ?? null
+        return result?.denied ? null : result?.command ?? null
     }
 
     private async handleIssues(payload: IssuesPayload): Promise<string | null> {
