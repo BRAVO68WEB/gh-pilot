@@ -5,6 +5,7 @@ import type {
   RegisteredCommand,
   CommandContext,
 } from '@pilot/plugin-sdk'
+import { authorizeBotCommand } from './access'
 
 /**
  * Dynamic command registry — replaces the hardcoded if/else chain in executor.
@@ -59,6 +60,11 @@ export class CommandRegistry {
 
     const cmd = this.commands.get(resolved)
     if (!cmd || !cmd.enabled) return null
+
+    const decision = authorizeBotCommand(ctx.actor ?? {})
+    if (!decision.allowed) {
+      return { message: decision.reason, acted: false, denied: true }
+    }
 
     return cmd.definition.handler(args, ctx)
   }

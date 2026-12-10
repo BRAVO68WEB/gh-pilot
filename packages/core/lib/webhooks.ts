@@ -1,4 +1,6 @@
+import type { CommandActor } from '@pilot/plugin-sdk'
 import type { GitHub } from './api'
+import { authorizeBotCommand } from './commands/access'
 
 export interface IssueCommentWebhookPayload {
     action: 'created'
@@ -30,10 +32,12 @@ type CommandKey = keyof typeof COMMANDS
 export async function executeMentionCommand(
     gh: GitHub,
     commentBody: string | null | undefined,
-    subjectUrl: string
+    subjectUrl: string,
+    actor?: CommandActor
 ): Promise<keyof typeof COMMANDS | null> {
     const command = parseMentionCommand(commentBody)
     if (!command || !(command in COMMANDS)) return null
+    if (!authorizeBotCommand(actor ?? {}).allowed) return null
 
     const action = COMMANDS[command as CommandKey]
     if (action === 'close') {

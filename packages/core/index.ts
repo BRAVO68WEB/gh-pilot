@@ -10,6 +10,7 @@ export * from './lib/github/installation-client';
 export * from './lib/github/user-client';
 export * from './lib/github/types';
 export * from './lib/commands/parser';
+export * from './lib/commands/access';
 export * from './lib/commands/executor';
 export * from './lib/commands/registry';
 export * from './lib/commands/builtin-handlers';
