@@ -2,11 +2,16 @@
   "name": "core",
   "version": "0.0.0",
   "module": "index.ts",
+  "main": "./index.ts",
+  "types": "./index.ts",
   "type": "module",
   "scripts": {
     "build": "bunx tsc",
     "dev": "bun run index.ts",
     "test": "bun test"
+  },
+  "dependencies": {
+    "@pilot/plugin-sdk": "workspace:*"
   },
   "devDependencies": {
     "bun-types": "latest"
