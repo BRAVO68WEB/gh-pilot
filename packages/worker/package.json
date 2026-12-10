@@ -8,6 +8,7 @@
     "webhook": "bun run server.ts"
   },
   "dependencies": {
+    "@pilot/plugin-sdk": "workspace:*",
     "core": "workspace:*",
     "croner": "^7.0.2"
   },
